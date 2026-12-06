@@ -5,7 +5,7 @@ package cn.classfun.droidvm.ui.main.settings;
 
 import static cn.classfun.droidvm.lib.utils.StringUtils.fmt;
 
-import static cn.classfun.droidvm.lib.Constants.DATA_DIR;
+import cn.classfun.droidvm.lib.Constants;
 import static cn.classfun.droidvm.lib.utils.StringUtils.pathJoin;
 
 import android.content.Context;
@@ -34,7 +34,9 @@ import cn.classfun.droidvm.lib.utils.RunUtils;
 public final class KernelModuleManager {
     private static final String PREFS = "droidvm_prefs";
     private static final String KEY_AUTOSTART = "kernel_module_autostart";
-    private static final String MODULES_ROOT = pathJoin(DATA_DIR, "usr", "lib", "modules");
+    private static String modulesRoot() {
+        return pathJoin(Constants.getDataDir(), "usr", "lib", "modules");
+    }
     // Leading major.minor of `uname -r` (e.g. "6.6.30-android15-..." -> "6.6"), matched against the
     // KMI dir names ("android15-6.6", "android16-6.12") to pick the right build for this kernel.
     private static final Pattern KVER = Pattern.compile("^(\\d+\\.\\d+)");
@@ -81,7 +83,7 @@ public final class KernelModuleManager {
     /** The {@code modules/<kmi>} dir whose name embeds the running kernel's major.minor, else null. */
     @Nullable
     private static File deviceKmiDir() {
-        var subs = new File(MODULES_ROOT).listFiles(File::isDirectory);
+        var subs = new File(modulesRoot()).listFiles(File::isDirectory);
         if (subs == null || subs.length == 0) return null;
         var m = KVER.matcher(RunUtils.runList("uname", "-r").getOutString().trim());
         if (m.find()) {

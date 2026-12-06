@@ -6,8 +6,7 @@ package cn.classfun.droidvm.ui.vm.edit.boot;
 import static android.view.View.GONE;
 import static android.view.View.VISIBLE;
 import static cn.classfun.droidvm.lib.Constants.PFLASH_MAX_SIZE;
-import static cn.classfun.droidvm.lib.Constants.PATH_BUILTIN_INITRD;
-import static cn.classfun.droidvm.lib.Constants.PATH_BUILTIN_KERNEL;
+import cn.classfun.droidvm.lib.Constants;
 import static cn.classfun.droidvm.lib.Constants.PATH_MICRODROID_INITRD;
 import static cn.classfun.droidvm.lib.Constants.PATH_MICRODROID_INITRD_DEBUG;
 import static cn.classfun.droidvm.lib.Constants.PATH_MICRODROID_KERNEL;
@@ -180,8 +179,8 @@ public final class VMEditBootTab extends VMEditBaseTab {
         // UEFI protocol; manual source prefilled with the builtin kernel
         ddProtocol.setText(protocol.getDisplayString(parent));
         ddSource.setText(source.getDisplayString(parent));
-        inputKernel.setTextAndMoveCursor(PATH_BUILTIN_KERNEL);
-        inputInitrd.setTextAndMoveCursor(PATH_BUILTIN_INITRD);
+        inputKernel.setTextAndMoveCursor(Constants.getBuiltinKernelPath());
+        inputInitrd.setTextAndMoveCursor(Constants.getBuiltinInitrdPath());
         inputCmdline.setTextAndMoveCursor(BootConfig.DEFAULT_MANUAL_CMDLINE);
         inputBootWait.setTextAndMoveCursor(String.valueOf(BootConfig.DEFAULT_BOOT_WAIT));
         applyVisibility();
@@ -730,7 +729,7 @@ public final class VMEditBootTab extends VMEditBaseTab {
         }
         String path;
         if (id == R.id.menu_kernel_builtin) {
-            path = PATH_BUILTIN_KERNEL;
+            path = Constants.getBuiltinKernelPath();
         } else if (id == R.id.menu_kernel_microdroid) {
             path = PATH_MICRODROID_KERNEL;
         } else {
@@ -766,7 +765,7 @@ public final class VMEditBootTab extends VMEditBaseTab {
         }
         String path;
         if (id == R.id.menu_initrd_builtin) {
-            path = PATH_BUILTIN_INITRD;
+            path = Constants.getBuiltinInitrdPath();
         } else if (id == R.id.menu_initrd_microdroid) {
             path = PATH_MICRODROID_INITRD;
         } else if (id == R.id.menu_initrd_microdroid_debug) {

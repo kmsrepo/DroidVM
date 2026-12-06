@@ -3,9 +3,7 @@
 // Additional permissions apply; see ADDITIONAL-PERMISSIONS in the repository root.
 package cn.classfun.droidvm.lib.store.vm;
 
-import static cn.classfun.droidvm.lib.Constants.PATH_EDK2_FIRMWARE;
-import static cn.classfun.droidvm.lib.Constants.PATH_BUILTIN_INITRD;
-import static cn.classfun.droidvm.lib.Constants.PATH_BUILTIN_KERNEL;
+import cn.classfun.droidvm.lib.Constants;
 
 import android.content.Context;
 
@@ -39,7 +37,7 @@ public class VMConfig extends DataConfig {
 
     public VMConfig(@NonNull JSONObject obj) throws JSONException {
         item.set(obj);
-        if (!obj.has("use_uefi") && obj.optString("kernel", "").equals(PATH_EDK2_FIRMWARE)) {
+        if (!obj.has("use_uefi") && Constants.isAppBuiltinPath(obj.optString("kernel", ""), "/usr/share/droidvm/edk2-gunyah.fd")) {
             item.set("use_uefi", true);
             item.remove("kernel");
         }
@@ -84,8 +82,8 @@ public class VMConfig extends DataConfig {
         item.set("hypervisor", hypervisor);
         item.set("protected_vm", ProtectedVM.defaultFor(VMBackend.DEFAULT, hypervisor));
         var boot = BootConfig.of(config);
-        boot.setKernel(PATH_BUILTIN_KERNEL);
-        boot.setInitrd(PATH_BUILTIN_INITRD);
+        boot.setKernel(Constants.getBuiltinKernelPath());
+        boot.setInitrd(Constants.getBuiltinInitrdPath());
         return config;
     }
 

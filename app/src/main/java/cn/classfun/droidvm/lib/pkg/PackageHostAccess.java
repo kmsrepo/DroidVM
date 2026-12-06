@@ -3,11 +3,7 @@
 // Additional permissions apply; see ADDITIONAL-PERMISSIONS in the repository root.
 package cn.classfun.droidvm.lib.pkg;
 
-import static cn.classfun.droidvm.lib.Constants.PATH_BUILTIN_INITRD;
-import static cn.classfun.droidvm.lib.Constants.PATH_BUILTIN_KERNEL;
-import static cn.classfun.droidvm.lib.Constants.PATH_EDK2_FIRMWARE;
-import static cn.classfun.droidvm.lib.Constants.PATH_EDK2_QEMU_FIRMWARE;
-import static cn.classfun.droidvm.lib.Constants.PATH_EDK2_VARS;
+import cn.classfun.droidvm.lib.Constants;
 
 import androidx.annotation.NonNull;
 
@@ -27,11 +23,26 @@ import cn.classfun.droidvm.lib.store.vm.VmHostAccess;
  */
 public final class PackageHostAccess {
     // pkg::builtin_boot_file: files the app ships, which export leaves out of packages.
-    private static final Set<String> BUILTIN_BOOT_FILES = Set.of(
-        PATH_BUILTIN_KERNEL, PATH_BUILTIN_INITRD, PATH_EDK2_FIRMWARE, PATH_EDK2_VARS, PATH_EDK2_QEMU_FIRMWARE,
+    private static final Set<String> APEX_BOOT_FILES = Set.of(
         "/apex/com.android.virt/etc/fs/microdroid_kernel",
         "/apex/com.android.virt/etc/microdroid_initrd_normal.img",
         "/apex/com.android.virt/etc/microdroid_initrd_debuggable.img");
+
+    private static final String[] APP_BOOT_SUFFIXES = {
+        "/usr/share/droidvm/vmlinuz",
+        "/usr/share/droidvm/initramfs.img",
+        "/usr/share/droidvm/edk2-gunyah.fd",
+        "/usr/share/droidvm/edk2-gunyah.vars.fd",
+        "/usr/share/droidvm/edk2-qemu.fd",
+    };
+
+    private static boolean isBuiltinBootFile(@NonNull String path) {
+        if (APEX_BOOT_FILES.contains(path)) return true;
+        for (var suffix : APP_BOOT_SUFFIXES) {
+            if (Constants.isAppBuiltinPath(path, suffix)) return true;
+        }
+        return false;
+    }
 
     private PackageHostAccess() {
     }
@@ -50,6 +61,6 @@ public final class PackageHostAccess {
             if (supplied.contains("kernel") && linux != null) linux.remove("kernel");
             if (supplied.contains("initrd") && linux != null) linux.remove("initrd");
         }
-        return VmHostAccess.findings(vm, BUILTIN_BOOT_FILES::contains);
+        return VmHostAccess.findings(vm, PackageHostAccess::isBuiltinBootFile);
     }
 }

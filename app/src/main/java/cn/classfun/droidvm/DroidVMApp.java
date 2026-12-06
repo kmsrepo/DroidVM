@@ -4,7 +4,10 @@
 package cn.classfun.droidvm;
 
 import android.app.Application;
+import android.content.Context;
 import android.util.Log;
+
+import cn.classfun.droidvm.lib.Constants;
 
 import com.google.android.material.color.DynamicColors;
 
@@ -21,6 +24,12 @@ import cn.classfun.droidvm.ui.main.settings.KernelModuleManager;
 public final class DroidVMApp extends Application {
     private static final String TAG = "DroidVMApp";
     private VMEventHandler vmEventHandler;
+
+    @Override
+    protected void attachBaseContext(Context base) {
+        super.attachBaseContext(base);
+        Constants.init(base);
+    }
 
     @Override
     public void onCreate() {

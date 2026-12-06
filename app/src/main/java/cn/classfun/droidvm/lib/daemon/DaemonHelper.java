@@ -6,7 +6,7 @@ package cn.classfun.droidvm.lib.daemon;
 import static android.widget.Toast.LENGTH_LONG;
 import static android.widget.Toast.LENGTH_SHORT;
 import static java.lang.Integer.parseInt;
-import static cn.classfun.droidvm.lib.Constants.DATA_DIR;
+import cn.classfun.droidvm.lib.Constants;
 import static cn.classfun.droidvm.lib.utils.AssetUtils.extractBinaries;
 import static cn.classfun.droidvm.lib.utils.AssetUtils.getAssetBinaryPath;
 import static cn.classfun.droidvm.lib.utils.AssetUtils.getBundledBinaryHash;
@@ -42,7 +42,12 @@ public final class DaemonHelper {
     private static final String TAG = "DaemonHelper";
     /** Main class of the Java daemon that releases before droidvmd launched through app_process. */
     static final String LEGACY_DAEMON_CLASS = "cn.classfun.droidvm.daemon.Daemon";
-    public static final String LOG_PATH = pathJoin(DATA_DIR, "cache", "daemon.log");
+    public static final String LOG_PATH = pathJoin(Constants.DATA_DIR, "cache", "daemon.log");
+
+    @NonNull
+    public static String getLogPath() {
+        return pathJoin(Constants.getDataDir(), "cache", "daemon.log");
+    }
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final UIContext ctx;
     private Consumer<Boolean> onRefreshDaemonStatus = null;
@@ -53,17 +58,17 @@ public final class DaemonHelper {
 
     @NonNull
     public static String getPidFile() {
-        return pathJoin(DATA_DIR, "run", "droidvmd.pid");
+        return pathJoin(Constants.getDataDir(), "run", "droidvmd.pid");
     }
 
     @NonNull
     public static String getTokenFile() {
-        return pathJoin(DATA_DIR, "run", "droidvmd-token.txt");
+        return pathJoin(Constants.getDataDir(), "run", "droidvmd-token.txt");
     }
 
     @NonNull
     public static String getPortFile() {
-        return pathJoin(DATA_DIR, "run", "droidvmd-port.txt");
+        return pathJoin(Constants.getDataDir(), "run", "droidvmd-port.txt");
     }
 
     public static int readPort() {
@@ -191,19 +196,19 @@ public final class DaemonHelper {
     public boolean startDaemon(boolean force) {
         // Clearing app data or reinstalling leaves the old daemon running on a deleted run
         // directory, invisible to the new lock: stop it and kill the helpers and VMs it leaves.
-        run(KILL_STALE).printLog("droidvmd-stale");
+        run(buildKillStale()).printLog("droidvmd-stale");
         // Launch the droidvmd this APK bundles: SplashActivity is not the only way into the app,
         // and an older bin/droidvmd reports the hash of the APK passed with --apk as its own.
         extractBinaries(ctx.getContext().getApplicationContext());
         var before = Discovery.read();
-        var logMark = new File(LOG_PATH).length();
+        var logMark = new File(getLogPath()).length();
         // The app's shell pipes disappear when zygote stops. The detached daemon
         // writes persistent logs to daemon.log and must not retain those pipes.
         var cmd = fmt(
             "%s %s --data-dir %s --apk %s%s --configuration-owner </dev/null >/dev/null 2>&1",
             escapedString(getAssetBinaryPath("daemon")),
             escapedString(getAssetBinaryPath("droidvmd")),
-            escapedString(DATA_DIR),
+            escapedString(Constants.getDataDir()),
             escapedString(getDaemonZipPath()),
             force ? " --force" : ""
         );
@@ -227,7 +232,17 @@ public final class DaemonHelper {
     private static final long LAUNCH_STARTING_MS = 60000;
     private static final long LAUNCH_POLL_MS = 200;
     private static final int LOG_TAIL_LINES = 40;
-    private static final String ANY_NATIVE_DAEMON = "pidof droidvmd >/dev/null";
+    @NonNull
+    private static String anyNativeDaemonCmd() {
+        var data = Constants.getDataDir();
+        var legacy = Constants.LEGACY_DATA_DIR;
+        var user0 = fmt("/data/user/0/%s", BuildConfig.APPLICATION_ID);
+        var match = Constants.getUserId() == 0
+            ? fmt("%s/bin/*|%s/bin/*|%s/bin/*", escapedString(data), escapedString(legacy), escapedString(user0))
+            : fmt("%s/bin/*", escapedString(data));
+        return "for p in $(pidof droidvmd); do "
+            + "case \"$(readlink /proc/$p/exe 2>/dev/null)\" in " + match + ") exit 0;; esac; done; exit 1";
+    }
 
     /** The discovery files in run/ at one moment, and whether their pid is a live droidvmd. */
     static final class Discovery {
@@ -281,7 +296,7 @@ public final class DaemonHelper {
         var seen = false;
         while (!Thread.currentThread().isInterrupted()) {
             if (isLaunchReady(before, Discovery.read(), force)) return true;
-            var alive = runQuiet(ANY_NATIVE_DAEMON).isSuccess();
+            var alive = runQuiet(anyNativeDaemonCmd()).isSuccess();
             var elapsed = SystemClock.elapsedRealtime() - start;
             if (alive) {
                 seen = true;
@@ -304,17 +319,18 @@ public final class DaemonHelper {
      * limit; its tail is logged instead.
      */
     private static void printDaemonLog(long mark) {
-        var size = new File(LOG_PATH).length();
+        var logPath = getLogPath();
+        var size = new File(logPath).length();
         var from = size >= mark ? mark : 0;
         var result = runQuiet(fmt("tail -c +%d %s | tail -n %d",
-            from + 1, escapedString(LOG_PATH), LOG_TAIL_LINES));
+            from + 1, escapedString(logPath), LOG_TAIL_LINES));
         var any = false;
         for (var line : result.getOut()) {
             if (line.trim().isEmpty()) continue;
             Log.e("droidvmd-log", line);
             any = true;
         }
-        if (!any) Log.e(TAG, fmt("%s has no record of this launch", LOG_PATH));
+        if (!any) Log.e(TAG, fmt("%s has no record of this launch", logPath));
     }
 
     /** A file's trimmed content through the root shell, or "" when it cannot be read. */
@@ -341,31 +357,48 @@ public final class DaemonHelper {
      */
     public boolean stopDaemon() {
         Log.i(TAG, "Stopping all daemons");
-        var result = run(STOP_ALL);
+        var result = run(buildStopAll());
         result.printLog("droidvmd-stop");
         return result.isSuccess();
     }
 
-    /**
-     * Sets $pids to every droidvmd and every pre-droidvmd Java daemon (app_process + LEGACY_DAEMON_CLASS).
-     * One grep over all cmdlines picks the candidates: forking tr for each of the ~1000 /proc
-     * entries took about 7 s per stop or start. Neither the regex nor the case pattern matches
-     * the text of this script ("[.]", and "[n]" outside the quotes), so the shell running it
-     * never qualifies.
-     */
-    private static final String FIND_DAEMONS =
-        "pids=\"$(pidof droidvmd)\"; "
-        + "for c in $(grep -l 'cn[.]classfun[.]droidvm[.]daemon[.]Daemon' /proc/[0-9]*/cmdline 2>/dev/null); do "
-        + "d=${c%/cmdline}; [ \"${d#/proc/}\" = \"$$\" ] && continue; "
-        + "case \"$(tr '\\0' ' ' < $c 2>/dev/null)\" in "
-        + "*app_process*' cn.classfun.droidvm.daemon.Daemo'[n]' '*) pids=\"$pids ${d#/proc/}\";; esac; done; "
-        + "alive() { for p in $pids; do [ -d /proc/$p ] && return 0; done; return 1; }; ";
+    @NonNull
+    private static String exePattern(@NonNull String subPath) {
+        var data = Constants.getDataDir();
+        if (Constants.getUserId() == 0) {
+            var legacy = Constants.LEGACY_DATA_DIR;
+            var user0 = fmt("/data/user/0/%s", BuildConfig.APPLICATION_ID);
+            return fmt("%s/%s|%s/%s|%s/%s",
+                escapedString(data), subPath,
+                escapedString(legacy), subPath,
+                escapedString(user0), subPath);
+        }
+        return fmt("%s/%s", escapedString(data), subPath);
+    }
 
-    /** Kills network helpers from the app's bin/ whose daemon is gone (parent is init). */
-    private static final String KILL_ORPHAN_HELPERS =
-        "for p in $(pidof pbridge netbox bridgedhcp gvswitch); do "
-        + "[ \"$(awk '/^PPid/{print $2}' /proc/$p/status)\" = 1 ] || continue; "
-        + "case \"$(readlink /proc/$p/exe)\" in *cn.classfun.droidvm*/bin/*) echo \"orphan $p\"; kill -KILL $p;; esac; done; ";
+    @NonNull
+    private static String buildFindDaemons() {
+        var findNative = "pids=; for p in $(pidof droidvmd); do "
+            + "case \"$(readlink /proc/$p/exe 2>/dev/null)\" in " + exePattern("bin/*") + ") "
+            + "pids=\"$pids $p\";; esac; done; ";
+        var findLegacy = Constants.getUserId() == 0
+            ? "for c in $(grep -l 'cn[.]classfun[.]droidvm[.]daemon[.]Daemon' /proc/[0-9]*/cmdline 2>/dev/null); do "
+                + "d=${c%/cmdline}; [ \"${d#/proc/}\" = \"$$\" ] && continue; "
+                + "case \"$(tr '\\0' ' ' < $c 2>/dev/null)\" in "
+                + "*app_process*' cn.classfun.droidvm.daemon.Daemo'[n]' '*) pids=\"$pids ${d#/proc/}\";; esac; done; "
+            : "";
+        return findNative + findLegacy
+            + "alive() { for p in $pids; do [ -d /proc/$p ] && return 0; done; return 1; }; ";
+    }
+
+    /** Kills network helpers from this user's app bin/ whose daemon is gone (parent is init). */
+    @NonNull
+    private static String buildKillOrphanHelpers() {
+        return "for p in $(pidof pbridge netbox bridgedhcp gvswitch); do "
+            + "[ \"$(awk '/^PPid/{print $2}' /proc/$p/status 2>/dev/null)\" = 1 ] || continue; "
+            + "case \"$(readlink /proc/$p/exe 2>/dev/null)\" in " + exePattern("bin/*") + ") "
+            + "echo \"orphan $p\"; kill -KILL $p;; esac; done; ";
+    }
 
     /** SIGINT every daemon found, wait up to 30 s, then SIGKILL the survivors by pid. */
     private static final String SIGNAL_DAEMONS =
@@ -380,43 +413,36 @@ public final class DaemonHelper {
         + "case \"$(ls -l /proc/$p/fd 2>/dev/null)\" in *'run/droidvmd.lock (deleted)'*) echo \"stale $p\"; stale=\"$stale $p\";; esac; done; "
         + "pids=\"$stale\"; ";
 
-    /** Sets $app to this build's package name, so that only its own binaries match. */
-    private static final String SET_APP = fmt("app=%s; ", escapedString(BuildConfig.APPLICATION_ID));
-
     /**
-     * SIGTERM, then SIGKILL after 5 s, the VMMs run from the app's own bin/ or usr/bin/ whose
+     * SIGTERM, then SIGKILL after 5 s, the VMMs run from this user's app bin/ or usr/bin/ whose
      * daemon is gone (parent is init). A live daemon's VMMs are its children and never match.
      */
-    private static final String KILL_ORPHAN_VMMS =
-        "vmms=; for p in $(pidof crosvm qemu-system-aarch64); do "
-        + "[ \"$(awk '/^PPid/{print $2}' /proc/$p/status 2>/dev/null)\" = 1 ] || continue; "
-        + "case \"$(readlink /proc/$p/exe)\" in */\"$app\"/bin/*|*/\"$app\"/usr/bin/*) "
-        + "echo \"orphan VMM $p\"; vmms=\"$vmms $p\";; esac; done; "
-        + "running() { for p in \"$@\"; do [ -d /proc/$p ] && return 0; done; return 1; }; "
-        + "if [ -n \"$vmms\" ]; then kill -TERM $vmms; i=0; "
-        + "while [ $i -lt 50 ] && running $vmms; do sleep 0.1; i=$((i+1)); done; "
-        + "for p in $vmms; do [ -d /proc/$p ] && { echo \"killing VMM $p\"; kill -KILL $p; }; done; fi; ";
+    @NonNull
+    private static String buildKillOrphanVmms() {
+        return "vmms=; for p in $(pidof crosvm qemu-system-aarch64); do "
+            + "[ \"$(awk '/^PPid/{print $2}' /proc/$p/status 2>/dev/null)\" = 1 ] || continue; "
+            + "case \"$(readlink /proc/$p/exe 2>/dev/null)\" in " + exePattern("bin/*") + "|" + exePattern("usr/bin/*") + ") "
+            + "echo \"orphan VMM $p\"; vmms=\"$vmms $p\";; esac; done; "
+            + "running() { for p in \"$@\"; do [ -d /proc/$p ] && return 0; done; return 1; }; "
+            + "if [ -n \"$vmms\" ]; then kill -TERM $vmms; i=0; "
+            + "while [ $i -lt 50 ] && running $vmms; do sleep 0.1; i=$((i+1)); done; "
+            + "for p in $vmms; do [ -d /proc/$p ] && { echo \"killing VMM $p\"; kill -KILL $p; }; done; fi; ";
+    }
 
     private static final String NONE_ALIVE = "! alive";
     private static final String ALWAYS_SUCCEED = "true";
 
-    /**
-     * A daemon that ignored SIGINT for the whole grace period was SIGKILLed with its VMs still
-     * running; nothing can supervise or adopt them now, and a new daemon starting the same VM on
-     * top of one would put two writers on its disks, so they go with the helpers. A daemon that
-     * stopped normally tore its VMs down itself and leaves no orphan to match.
-     */
-    private static final String STOP_ALL = FIND_DAEMONS + SIGNAL_DAEMONS + KILL_ORPHAN_HELPERS
-        + SET_APP + KILL_ORPHAN_VMMS + NONE_ALIVE;
+    @NonNull
+    private static String buildStopAll() {
+        return buildFindDaemons() + SIGNAL_DAEMONS + buildKillOrphanHelpers()
+            + buildKillOrphanVmms() + NONE_ALIVE;
+    }
 
-    /**
-     * A stale daemon gets SIGINT first: no new daemon exists yet, so it can still stop its VMs
-     * and delete its links, whose journals went with the deleted run directory; no later daemon
-     * can recover them. SIGKILL follows after the grace period, then the helpers and VMMs it
-     * left behind are killed. Declared after SET_APP, which is not a compile-time constant.
-     */
-    private static final String KILL_STALE = FIND_DAEMONS + SELECT_DELETED_LOCK_HOLDERS + SIGNAL_DAEMONS
-        + KILL_ORPHAN_HELPERS + SET_APP + KILL_ORPHAN_VMMS + ALWAYS_SUCCEED;
+    @NonNull
+    private static String buildKillStale() {
+        return buildFindDaemons() + SELECT_DELETED_LOCK_HOLDERS + SIGNAL_DAEMONS
+            + buildKillOrphanHelpers() + buildKillOrphanVmms() + ALWAYS_SUCCEED;
+    }
 
     /**
      * Networks running before a restart are started again, not only auto-up ones. Fails without

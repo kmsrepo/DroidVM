@@ -3,6 +3,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <memory>
+#include <string_view>
 #include <unistd.h>
 #include <endian.h>
 #include <sys/socket.h>
@@ -10,10 +11,40 @@
 #include <netinet/in.h>
 #include <arpa/inet.h>
 
-#define DROIDVM_DATA_PATH      "/data/data/cn.classfun.droidvm"
-#define DROIDVM_RUN_PATH       DROIDVM_DATA_PATH "/run"
-#define DROIDVM_TOKEN_FILE     DROIDVM_RUN_PATH "/droidvmd-token.txt"
-#define DROIDVM_PORT_FILE      DROIDVM_RUN_PATH "/droidvmd-port.txt"
+#ifndef DROIDVM_PACKAGE_NAME
+#define DROIDVM_PACKAGE_NAME "cn.classfun.droidvm"
+#endif
+
+static std::string resolve_data_path() {
+    if (const char *env = getenv("DROIDVM_DATA_DIR"); env && *env) {
+        std::string dir(env);
+        while (dir.size() > 1 && dir.back() == '/') dir.pop_back();
+        return dir;
+    }
+    char buf[4096] = {};
+    ssize_t n = readlink("/proc/self/exe", buf, sizeof(buf) - 1);
+    if (n > 0) {
+        std::string exe(buf, static_cast<size_t>(n));
+        constexpr std::string_view deleted = " (deleted)";
+        if (exe.ends_with(deleted)) exe.resize(exe.size() - deleted.size());
+        auto slash = exe.rfind('/');
+        if (slash != std::string::npos) {
+            std::string parent = exe.substr(0, slash);
+            if (parent.ends_with("/bin") && parent.size() > 4) {
+                return parent.substr(0, parent.size() - 4);
+            }
+        }
+    }
+    return std::string("/data/data/") + DROIDVM_PACKAGE_NAME;
+}
+
+static std::string droidvm_token_file() {
+    return resolve_data_path() + "/run/droidvmd-token.txt";
+}
+
+static std::string droidvm_port_file() {
+    return resolve_data_path() + "/run/droidvmd-port.txt";
+}
 
 void IPCClient::read_exact(void *buf, size_t n) {
     auto *p = static_cast<uint8_t *>(buf);
@@ -98,9 +129,10 @@ std::string IPCClient::generate_uuid() {
 }
 
 std::string IPCClient::read_token() {
-    FILE *f = fopen(DROIDVM_TOKEN_FILE, "r");
+    const auto token_file = droidvm_token_file();
+    FILE *f = fopen(token_file.c_str(), "r");
     if (!f) {
-        fprintf(stderr, "Failed to read token file: %s\n", DROIDVM_TOKEN_FILE);
+        fprintf(stderr, "Failed to read token file: %s\n", token_file.c_str());
         exit(1);
     }
     char buf[64] = {};
@@ -125,9 +157,10 @@ bool IPCClient::authenticate() {
 }
 
 int IPCClient::read_port() {
-    FILE *f = fopen(DROIDVM_PORT_FILE, "r");
+    const auto port_file = droidvm_port_file();
+    FILE *f = fopen(port_file.c_str(), "r");
     if (!f) {
-        fprintf(stderr, "Failed to read port file: %s\n", DROIDVM_PORT_FILE);
+        fprintf(stderr, "Failed to read port file: %s\n", port_file.c_str());
         exit(1);
     }
     char buf[16] = {};

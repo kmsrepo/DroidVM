@@ -4,7 +4,7 @@
 package cn.classfun.droidvm.ui.logs;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
-import static cn.classfun.droidvm.lib.daemon.DaemonHelper.LOG_PATH;
+import cn.classfun.droidvm.lib.daemon.DaemonHelper;
 import static cn.classfun.droidvm.lib.utils.StringUtils.fmt;
 
 import android.content.res.Configuration;
@@ -93,7 +93,7 @@ public final class LogsActivity extends AppCompatActivity {
                 }
             }
         });
-        if (new File(LOG_PATH).exists())
+        if (new File(DaemonHelper.getLogPath()).exists())
             startLogcat();
         else new MaterialAlertDialogBuilder(this)
             .setTitle(R.string.logs_not_found_title)
@@ -176,7 +176,7 @@ public final class LogsActivity extends AppCompatActivity {
         }
         updated.set(false);
         try {
-            logFile = new RandomAccessFile(LOG_PATH, "r");
+            logFile = new RandomAccessFile(DaemonHelper.getLogPath(), "r");
             logFile.seek(0);
         } catch (Exception e) {
             var lines = new ArrayList<String>();

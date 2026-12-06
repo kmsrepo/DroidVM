@@ -4,8 +4,7 @@
 package cn.classfun.droidvm.ui.vm;
 
 import static android.widget.Toast.LENGTH_LONG;
-import static cn.classfun.droidvm.lib.Constants.PATH_BUILTIN_INITRD;
-import static cn.classfun.droidvm.lib.Constants.PATH_BUILTIN_KERNEL;
+import cn.classfun.droidvm.lib.Constants;
 import static cn.classfun.droidvm.lib.store.enums.Enums.optEnum;
 import static cn.classfun.droidvm.lib.utils.ImageUtils.hasInternalSnapshots;
 import static cn.classfun.droidvm.lib.utils.StringUtils.basename;
@@ -1075,8 +1074,8 @@ public final class VMActions {
             return;
         }
         boot.setLinuxSource(BootConfig.LinuxSource.MANUAL);
-        boot.setKernel(PATH_BUILTIN_KERNEL);
-        boot.setInitrd(PATH_BUILTIN_INITRD);
+        boot.setKernel(Constants.getBuiltinKernelPath());
+        boot.setInitrd(Constants.getBuiltinInitrdPath());
         boot.setCmdline(builtinCmdline != null && !builtinCmdline.isEmpty()
             ? builtinCmdline : BootConfig.DEFAULT_MANUAL_CMDLINE);
     }

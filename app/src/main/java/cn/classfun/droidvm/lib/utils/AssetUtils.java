@@ -417,11 +417,11 @@ public final class AssetUtils {
 
     @NonNull
     public static String getAssetBinaryPath(@NonNull String name) {
-        return pathJoin(DATA_DIR, "bin", name);
+        return pathJoin(getDataDir(), "bin", name);
     }
 
     @NonNull
     public static String getPrebuiltBinaryPath(@NonNull String name) {
-        return pathJoin(DATA_DIR, "usr", "bin", name);
+        return pathJoin(getDataDir(), "usr", "bin", name);
     }
 }

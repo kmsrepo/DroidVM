@@ -5,7 +5,7 @@ package cn.classfun.droidvm.ui.main.settings;
 
 import static cn.classfun.droidvm.lib.utils.StringUtils.fmt;
 
-import static cn.classfun.droidvm.lib.Constants.DATA_DIR;
+import cn.classfun.droidvm.lib.Constants;
 import static cn.classfun.droidvm.lib.utils.StringUtils.pathJoin;
 
 import android.content.Context;
@@ -72,7 +72,7 @@ import cn.classfun.droidvm.lib.data.SocIdentity;
 public final class KernelModuleMatch {
     private static final String TAG = "KernelModuleMatch";
     private static final String DEVICE_RULES =
-        pathJoin(DATA_DIR, "usr", "lib", "modules", "match.json");
+        pathJoin(Constants.getDataDir(), "usr", "lib", "modules", "match.json");
     private static final String BUILTIN_RULES = "match.json";
     /** GH-Hugepage-Reserve's key in the built-in rules; it ships no .ko to name it. */
     static final String HUGEPAGE = "gh_hugepage_reserve";

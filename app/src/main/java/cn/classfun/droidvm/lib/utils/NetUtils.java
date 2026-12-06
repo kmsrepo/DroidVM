@@ -4,7 +4,7 @@
 package cn.classfun.droidvm.lib.utils;
 
 import static org.yaml.snakeyaml.util.UriEncoder.encode;
-import static cn.classfun.droidvm.lib.Constants.DATA_DIR;
+import cn.classfun.droidvm.lib.Constants;
 import static cn.classfun.droidvm.lib.utils.FileUtils.deleteFile;
 import static cn.classfun.droidvm.lib.utils.FileUtils.readFile;
 import static cn.classfun.droidvm.lib.utils.FileUtils.writeFile;
@@ -96,7 +96,7 @@ public final class NetUtils {
             url.getBytes(StandardCharsets.UTF_8),
             Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING
         );
-        var cacheDir = new File(pathJoin(DATA_DIR, "cache", "http_cache"));
+        var cacheDir = new File(pathJoin(Constants.getDataDir(), "cache", "http_cache"));
         if (!cacheDir.exists() && !cacheDir.mkdirs())
             Log.w(TAG, "Failed to create cache directory");
         var cacheFile = new File(cacheDir, key);

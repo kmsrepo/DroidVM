@@ -3,7 +3,7 @@
 // Additional permissions apply; see ADDITIONAL-PERMISSIONS in the repository root.
 package cn.classfun.droidvm.ui.main.settings;
 
-import static cn.classfun.droidvm.lib.Constants.DATA_DIR;
+import cn.classfun.droidvm.lib.Constants;
 import static cn.classfun.droidvm.lib.utils.StringUtils.fmt;
 import static cn.classfun.droidvm.lib.utils.StringUtils.pathJoin;
 
@@ -38,7 +38,9 @@ import cn.classfun.droidvm.R;
  * why-button must know whether a page exists before it can decide to show itself.
  */
 final class KernelModuleDescriptions {
-    private static final String DESCR_DIR = pathJoin(DATA_DIR, "usr", "lib", "modules", "descr");
+    private static String descrDir() {
+        return pathJoin(Constants.getDataDir(), "usr", "lib", "modules", "descr");
+    }
     private static final String ASSET_DIR = "descr";
     private static final String HUGEPAGE_PAGE = "gh_hugepage_reserve";
     /** The app's stylesheet replaces this line; see the build's matching check. */
@@ -63,7 +65,7 @@ final class KernelModuleDescriptions {
         css = readAsset(ctx, fmt("%s/style.css", ASSET_DIR));
         var hugepage = readAsset(ctx, fmt("%s/%s.html", ASSET_DIR, HUGEPAGE_PAGE));
         if (hugepage != null) PAGES.put(HUGEPAGE_PAGE, hugepage);
-        var files = new File(DESCR_DIR).listFiles((d, n) -> n.endsWith(".html"));
+        var files = new File(descrDir()).listFiles((d, n) -> n.endsWith(".html"));
         if (files == null) return; // prebuilts not extracted yet -- why-buttons just stay hidden
         for (var f : files) {
             var html = readFile(f);
